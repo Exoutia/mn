@@ -1,0 +1,29 @@
+[project]
+name = "mn"
+version = "0.1.0"
+description = "my notes manager"
+readme = "README.md"
+authors = [{ name = "exoutia", email = "jhav365@gmail.com" }]
+requires-python = ">=3.14"
+dependencies = [
+  "platformdirs>=4.16.0",
+  "pydantic>=2.14.4",
+  "pyyaml>=6.0.5",
+  "tomli-w>=1.2.0",
+  "typer>=0.29.5",
+]
+
+[project.scripts]
+mn = "mn.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.8",
+    "types-pyyaml>=6.0.12.20261217",
+]

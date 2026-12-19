@@ -1,0 +1,59 @@
+version := `uv version --short`
+bin_dir := env_var("HOME") + "/.local/bin"
+
+default: check
+
+# Run dev build using isolated cal config folder
+dev *args:
+    MN_CONFIG_DIR=./.dev_config uv run mn {{args}}
+
+# Run Ruff linter and formatter check
+lint:
+    uv run ruff check .
+    uv run ruff format --check .
+
+# Auto-fix lint and formatting issues
+fix:
+    uv run ruff check --fix .
+    uv run ruff format .
+
+# Run automated tests
+test:
+    uv run pytest
+
+# Run all quality checks (lint + tests)
+check: lint test
+
+# Ensure we are on clean 'main' branch before releasing
+_check-release-ready:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! git rev-parse --verify HEAD >/dev/null 2>&1; then
+        echo "❌ Deploy blocked: No commits found. Make your initial commit on 'main' first."
+        exit 1
+    fi
+    branch=$(git rev-parse --abbrev-ref HEAD)
+    if [[ "$branch" != "main" ]]; then
+        echo "❌ Deploy blocked: Switch to 'main' branch first (current: '$branch')."
+        exit 1
+    fi
+    if [[ -n $(git status --porcelain) ]]; then
+        echo "❌ Deploy blocked: Commit or stash uncommitted changes first."
+        exit 1
+    fi
+
+# Run tests with line-by-line coverage report
+cov:
+    uv run pytest --cov=mn --cov-report=term-missing
+
+# Run tests, generate interactive HTML/CSS coverage report, and open in browser
+cov-html:
+    uv run pytest --cov=mn --cov-report=term-missing --cov-report=html
+    xdg-open htmlcov/index.html
+
+# Gatekeeper: Requires clean 'main', passing Ruff checks, and passing tests
+deploy: _check-release-ready check
+    -uv tool uninstall mn
+    uv tool install .
+    cp "{{bin_dir}}/mn" "{{bin_dir}}/mn-v{{version}}"
+    @echo "✅ Deployed clean main build: mn v{{version}}"
