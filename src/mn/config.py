@@ -1,4 +1,5 @@
 import os
+import shlex
 import tomllib
 from pathlib import Path
 
@@ -18,8 +19,13 @@ def get_config_file() -> Path:
 
 class AppConfig(BaseModel):
     notes_dir: Path
-    default_ext: str = ".md"
     editor: str = os.getenv("EDITOR", "nvim")
+
+
+def get_editor_cmd() -> list[str]:
+    """Resolves the user's preferred editor command from environment variables."""
+    editor = os.getenv("VISUAL") or os.getenv("EDITOR") or "nvim"
+    return shlex.split(editor)
 
 
 def save_config(config: AppConfig) -> None:
@@ -29,7 +35,6 @@ def save_config(config: AppConfig) -> None:
 
     data = {
         "notes_dir": str(config.notes_dir),
-        "editor": config.editor,
     }
     with open(config_file, "wb") as f:
         tomli_w.dump(data, f)
