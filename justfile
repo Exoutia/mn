@@ -54,6 +54,6 @@ cov-html:
 # Gatekeeper: Requires clean 'main', passing Ruff checks, and passing tests
 deploy: _check-release-ready check
     -uv tool uninstall mn
-    uv tool install .
+    uv tool install --force --reinstall .
     cp "{{bin_dir}}/mn" "{{bin_dir}}/mn-v{{version}}"
     @echo "✅ Deployed clean main build: mn v{{version}}"
