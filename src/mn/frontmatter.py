@@ -15,7 +15,7 @@ class NoteFrontmatter(BaseModel):
 
     title: str
     created: str = Field(default_factory=current_timestamp)
-    alias: list[str] | None
+    alias: list[str] | None = Field(default_factory=list)
     updated: str = Field(default_factory=current_timestamp)
     tags: list[str] = Field(default_factory=list)
     links: list[str] = Field(default_factory=list)
