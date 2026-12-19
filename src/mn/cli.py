@@ -5,7 +5,12 @@ from typing import Annotated
 import typer
 
 from mn import __version__
-from mn.config import AppConfig, get_or_init_config, run_first_time_setup
+from mn.config import (
+    AppConfig,
+    get_editor_cmd,
+    get_or_init_config,
+    run_first_time_setup,
+)
 from mn.frontmatter import NoteFrontmatter
 
 app = typer.Typer(
@@ -75,6 +80,13 @@ def new(
             "--link", "-l", help="Add reference URLs or [[wiki-links]] (repeatable)"
         ),
     ] = None,
+    alias: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--alias",
+            help="Add an alias for this file for better remembering and searching in this file",
+        ),
+    ] = None,
     meta: Annotated[
         list[str] | None,
         typer.Option("--meta", "-m", help="Custom metadata as key=value (repeatable)"),
@@ -96,11 +108,12 @@ def new(
             tags=tag or [],
             links=link or [],
             status=status,
+            alias=alias or [],
             **extra_fields,
         )
         note_file.write_text(frontmatter.render_note(), encoding="utf-8")
 
-    subprocess.run([config.editor, str(note_file)], check=False)
+    subprocess.run([*get_editor_cmd(), str(note_file)], check=False)
 
 
 @app.command()
@@ -112,6 +125,13 @@ def today(
             "--link", "-l", help="Add reference URLs or [[wiki-links]] (repeatable)"
         ),
     ] = None,
+    alias: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--alias",
+            help="Add an alias for this file for better remembering and searching in this file",
+        ),
+    ] = None,
     meta: Annotated[
         list[str] | None,
         typer.Option("--meta", "-m", help="Custom metadata as key=value (repeatable)"),
@@ -119,21 +139,26 @@ def today(
 ) -> None:
     """Create or open today's daily note (YYYY-MM-DD.md) in your editor."""
     config: AppConfig = ctx.obj
-    today_str = date.today().isoformat()
-    note_file = config.notes_dir / f"{today_str}.md"
+    today = date.today()
+    title = today.isoformat()
+    note_file = config.notes_dir / f"{title}.md"
+
+    if alias is None:
+        alias = []
+    alias.append(today.strftime("%d %b, %Y"))
 
     if not note_file.exists():
         extra_fields = parse_custom_meta(meta)
         frontmatter = NoteFrontmatter(
-            title=f"Daily Note - {today_str}",
+            title=f"{title}",
             tags=["daily"],
             links=link or [],
-            status="active",
+            alias=alias,
             **extra_fields,
         )
         note_file.write_text(frontmatter.render_note(), encoding="utf-8")
 
-    subprocess.run([config.editor, str(note_file)], check=False)
+    subprocess.run([*get_editor_cmd(), str(note_file)], check=False)
 
 
 @app.command(name="list")
