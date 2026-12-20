@@ -19,7 +19,11 @@ def get_config_file() -> Path:
 
 class AppConfig(BaseModel):
     notes_dir: Path
-    editor: str = os.getenv("EDITOR", "nvim")
+    journal_dir: Path
+    daily_notes: Path
+    weekly_notes: Path
+    monthly_notes: Path
+    yearly_notes: Path
 
 
 def get_editor_cmd() -> list[str]:
@@ -35,6 +39,11 @@ def save_config(config: AppConfig) -> None:
 
     data = {
         "notes_dir": str(config.notes_dir),
+        "journal_dir": str(config.journal_dir),
+        "daily_notes": str(config.daily_notes),
+        "weekly_notes": str(config.weekly_notes),
+        "monthly_notes": str(config.monthly_notes),
+        "yearly_notes": str(config.yearly_notes),
     }
     with open(config_file, "wb") as f:
         tomli_w.dump(data, f)
@@ -56,8 +65,25 @@ def run_first_time_setup() -> AppConfig:
         "Where do you want to store your notes?", default=str(default_notes)
     )
     notes_path = Path(raw_path).expanduser().resolve()
+    default_jouranl_dir_name = "jounral"
+    journal_dir_name = typer.prompt(
+        "what folder should be used for journal folder?",
+        default=str(default_jouranl_dir_name),
+    )
 
-    config = AppConfig(notes_dir=notes_path)
+    journal_dir_path = notes_path / journal_dir_name
+    daily_notes = journal_dir_path / "daily"
+    monthly_notes = journal_dir_path / "monthly"
+    weekly_notes = journal_dir_path / "weekly"
+    yearly_notes = journal_dir_path / "yearly"
+    config = AppConfig(
+        notes_dir=notes_path,
+        journal_dir=journal_dir_path,
+        daily_notes=daily_notes,
+        weekly_notes=weekly_notes,
+        monthly_notes=monthly_notes,
+        yearly_notes=yearly_notes,
+    )
     save_config(config)
     ensure_workspace_ready(config)
 

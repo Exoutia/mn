@@ -1,42 +1,63 @@
+from datetime import datetime
+
 import yaml
 
-from mn.frontmatter import NoteFrontmatter
+from mn.frontmatter import NoteFrontmatter, current_timestamp
 
 
-def test_frontmatter_defaults_and_yaml_output():
-    fm = NoteFrontmatter(title="Simple Note")
-    rendered = fm.render_note(body="Hello world")
+def test_current_timestamp_is_iso_with_timezone_and_no_microseconds():
+    ts = current_timestamp()
+    parsed = datetime.fromisoformat(ts)
 
-    assert rendered.startswith("---\n")
-    assert "\n# Simple Note\n\nHello world" in rendered
-
-    # Parse back with PyYAML to ensure valid YAML syntax
-    yaml_block = rendered.split("---")[1]
-    parsed = yaml.safe_load(yaml_block)
-
-    assert parsed["title"] == "Simple Note"
-    assert parsed["status"] == "draft"
-    assert parsed["tags"] == []
-    assert parsed["links"] == []
-    assert "T" in parsed["created"]
+    assert parsed.tzinfo is not None
+    assert parsed.microsecond == 0
 
 
-def test_frontmatter_custom_fields_and_special_characters():
+def test_note_frontmatter_defaults():
+    fm = NoteFrontmatter(title="Daily Scratchpad")
+
+    assert fm.title == "Daily Scratchpad"
+    assert fm.alias == []
+    assert fm.tags == []
+    assert fm.links == []
+    assert fm.status == "draft"
+    assert datetime.fromisoformat(fm.created).tzinfo is not None
+    assert datetime.fromisoformat(fm.updated).tzinfo is not None
+
+
+def test_note_frontmatter_allows_extra_fields_and_serializes_yaml():
+    extra = {"rating": "5/5", "mood": "energized"}
     fm = NoteFrontmatter.model_validate(
         {
-            "title": "Meeting: Q4 & Planning",
-            "tags": ["work", "planning"],
-            "links": ["https://example.com", "[[roadmap]]"],
+            "title": "Café Notes",
+            "alias": ["coffee"],
+            "tags": ["food", "ideas"],
+            "links": ["[[Espresso]]"],
             "status": "active",
-            "project": "mn",
-            "priority": "high",
+            **extra,
         }
     )
-    yaml_block = fm.to_yaml().split("---")[1]
-    parsed = yaml.safe_load(yaml_block)
 
-    assert parsed["title"] == "Meeting: Q4 & Planning"
-    assert parsed["tags"] == ["work", "planning"]
-    assert parsed["links"] == ["https://example.com", "[[roadmap]]"]
-    assert parsed["project"] == "mn"
-    assert parsed["priority"] == "high"
+    block = fm.to_yaml()
+    assert block.startswith("---\n")
+    assert block.endswith("---\n")
+
+    parsed = yaml.safe_load(block.split("---")[1])
+    assert parsed["title"] == "Café Notes"
+    assert parsed["alias"] == ["coffee"]
+    assert parsed["tags"] == ["food", "ideas"]
+    assert parsed["links"] == ["[[Espresso]]"]
+    assert parsed["status"] == "active"
+    assert parsed["rating"] == "5/5"
+    assert parsed["mood"] == "energized"
+
+
+def test_render_note_with_and_without_body():
+    fm = NoteFrontmatter(title="Project Alpha", status="active")
+
+    empty_doc = fm.render_note()
+    assert empty_doc.endswith("\n# Project Alpha\n\n")
+
+    with_body = fm.render_note("Initial thoughts.\n")
+    assert with_body.startswith("---\n")
+    assert "\n# Project Alpha\n\nInitial thoughts.\n" in with_body

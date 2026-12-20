@@ -22,12 +22,20 @@ fix:
     uv run ruff check --fix .
     uv run ruff format .
 
-# Run automated tests
-test:
-    uv run pytest
-
 # Run all quality checks (lint + tests)
 check: lint test
+
+test:
+    uv run pytest --cov=mn --cov-report=term-missing --cov-fail-under=90
+
+# Run tests with line-by-line coverage report
+cov:
+    uv run pytest --cov=mn --cov-report=term-missing --cov-fail-under=90
+
+# Run tests, generate interactive HTML/CSS coverage report, and open in browser
+cov-html:
+    uv run pytest --cov=mn --cov-report=term-missing --cov-report=html --cov-fail-under=90
+    xdg-open htmlcov/index.html
 
 # Ensure we are on clean 'main' branch before releasing
 _check-release-ready:
@@ -47,16 +55,6 @@ _check-release-ready:
         exit 1
     fi
 
-# Run tests with line-by-line coverage report
-cov:
-    uv run pytest --cov=mn --cov-report=term-missing
-
-# Run tests, generate interactive HTML/CSS coverage report, and open in browser
-cov-html:
-    uv run pytest --cov=mn --cov-report=term-missing --cov-report=html
-    xdg-open htmlcov/index.html
-
-# Gatekeeper: Requires clean 'main', passing Ruff checks, and passing tests
 deploy: _check-release-ready check
     -uv tool uninstall mn
     uv tool install --force --reinstall .

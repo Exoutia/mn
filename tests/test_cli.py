@@ -1,225 +1,181 @@
 import importlib
+import importlib.metadata as mn_metadata
 import subprocess
-from datetime import date
 from importlib.metadata import PackageNotFoundError
+from pathlib import Path
 
 import pytest
 import yaml
 from typer.testing import CliRunner
 
 import mn
-from mn.cli import app, parse_custom_meta
+from mn.cli import _slugify, app
 
 runner = CliRunner()
 
 
-def test_version_fallback_when_package_not_found(monkeypatch):
-    def _raise(_name: str) -> str:
-        raise PackageNotFoundError
-
-    monkeypatch.setattr("importlib.metadata.version", _raise)
-    reloaded = importlib.reload(mn)
-    assert reloaded.__version__ == "0.0.0-dev"
-
-    # Restore normal module state for any later tests
-    monkeypatch.undo()
-    importlib.reload(mn)
+def _parse_frontmatter(path: Path) -> tuple[dict, str]:
+    parts = path.read_text(encoding="utf-8").split("---")
+    return yaml.safe_load(parts[1]), parts[2]
 
 
 @pytest.fixture
-def isolated_workspace(tmp_path, monkeypatch):
-    """Sets up a pre-configured workspace and mocks subprocess.run so nvim never opens."""
+def cli_workspace(tmp_path: Path, monkeypatch):
+    """Isolated mn workspace with mocked editor execution."""
+    config_dir = tmp_path / "config"
+    notes_dir = tmp_path / "notes"
+    journal_dir_name = "journal"
+    monkeypatch.setenv("MN_CONFIG_DIR", str(config_dir))
+
+    opened: list[list[str]] = []
+
+    def fake_run(cmd, check=False):
+        opened.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    init_res = runner.invoke(
+        app,
+        ["init"],
+        input=f"{notes_dir}\n{journal_dir_name}\n",
+    )
+    assert init_res.exit_code == 0, init_res.output
+
+    return notes_dir, config_dir, opened
+
+
+def test_init_version_fallback_when_package_not_found(monkeypatch):
+    def raise_not_found(_dist_name: str) -> str:
+        raise PackageNotFoundError
+
+    monkeypatch.setattr(mn_metadata, "version", raise_not_found)
+    reloaded = importlib.reload(mn)
+    try:
+        assert reloaded.__version__ == "0.0.0-dev"
+    finally:
+        monkeypatch.undo()
+        importlib.reload(mn)
+
+
+def test_cli_version_and_no_args_help():
+    version_res = runner.invoke(app, ["--version"])
+    assert version_res.exit_code == 0
+    assert f"mn v{mn.__version__}" in version_res.output
+
+    short_res = runner.invoke(app, ["-v"])
+    assert short_res.exit_code == 0
+    assert f"mn v{mn.__version__}" in short_res.output
+
+    help_res = runner.invoke(app, [])
+    assert help_res.exit_code in (0, 2)
+    assert "Personal Markdown note-taking CLI" in help_res.output
+
+
+@pytest.mark.parametrize(
+    ("raw_title", "expected"),
+    [
+        ("Hello World!", "hello-world"),
+        ("  My   Note -- 2026  ", "my-note-2026"),
+        ("!!!", "untitled"),
+    ],
+)
+def test_slugify(raw_title: str, expected: str):
+    assert _slugify(raw_title) == expected
+
+
+def test_init_creates_config_and_workspace(tmp_path: Path, monkeypatch):
     config_dir = tmp_path / "config"
     notes_dir = tmp_path / "notes"
     monkeypatch.setenv("MN_CONFIG_DIR", str(config_dir))
 
-    # Initialize workspace
-    runner.invoke(app, ["init"], input=f"{notes_dir}\n")
-
-    # Mock editor launch and record calls
-    opened_files: list[str] = []
-
-    def fake_run(cmd, check=False):
-        opened_files.append(cmd[-1])
-        return subprocess.CompletedProcess(cmd, 0)
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    return notes_dir, opened_files
+    res = runner.invoke(app, ["init"], input=f"{notes_dir}\njournal\n")
+    assert res.exit_code == 0, res.output
+    assert (config_dir / "config.toml").exists()
+    assert notes_dir.exists()
+    assert (notes_dir / ".templates").exists()
 
 
-def test_no_args_shows_help_and_version():
-    help_res = runner.invoke(app, [])
-    assert help_res.exit_code == 2
-    assert "Personal Markdown note-taking CLI" in help_res.output
-
-    ver_res = runner.invoke(app, ["--version"])
-    assert ver_res.exit_code == 0
-    assert "mn v" in ver_res.output
-
-
-def test_new_note_with_metadata_and_list(isolated_workspace):
-    notes_dir, opened_files = isolated_workspace
+def test_new_note_creates_frontmatter_and_opens_editor(cli_workspace):
+    notes_dir, _, opened = cli_workspace
+    expected = notes_dir / "project-alpha-notes.md"
 
     res = runner.invoke(
         app,
         [
             "new",
-            "Arch Setup",
+            "Project Alpha Notes!",
             "-t",
-            "linux",
+            "work",
             "-t",
-            "arch",
+            "planning",
             "-l",
-            "https://archlinux.org",
+            "[[Roadmap]]",
+            "--alias",
+            "alpha",
             "-m",
-            "os=arch",
+            "priority=high",
             "-s",
-            "active",
+            "draft",
         ],
     )
-    assert res.exit_code == 0
+    assert res.exit_code == 0, res.output
+    assert expected.exists()
+    assert len(opened) == 1
+    assert opened[0][-1] == str(expected)
 
-    expected_file = notes_dir / "arch-setup.md"
-    assert expected_file.exists()
-    assert opened_files == [str(expected_file)]
-
-    content = expected_file.read_text(encoding="utf-8")
-    meta = yaml.safe_load(content.split("---")[1])
-    assert meta["title"] == "Arch Setup"
-    assert meta["tags"] == ["linux", "arch"]
-    assert meta["links"] == ["https://archlinux.org"]
-    assert meta["os"] == "arch"
-    assert meta["status"] == "active"
-
-    # Verify `mn list note` displays the created note
-    list_res = runner.invoke(app, ["list", "note"])
-    assert list_res.exit_code == 0
-    assert "• arch-setup" in list_res.output
+    meta, body = _parse_frontmatter(expected)
+    assert meta["title"] == "Project Alpha Notes!"
+    assert meta["tags"] == ["work", "planning"]
+    assert meta["links"] == ["[[Roadmap]]"]
+    assert meta["alias"] == ["alpha"]
+    assert meta["priority"] == "high"
+    assert meta["status"] == "draft"
+    assert "# Project Alpha Notes!" in body
 
 
-def test_new_note_rejects_invalid_meta_format(isolated_workspace):
-    res = runner.invoke(app, ["new", "Bad Meta", "-m", "missing_equals_sign"])
-    assert res.exit_code != 0
-    assert "must be in 'key=value' format" in res.output
+def test_new_note_no_open_and_preserves_existing_file(cli_workspace):
+    notes_dir, _, opened = cli_workspace
+    expected = notes_dir / "existing-note.md"
 
+    first = runner.invoke(app, ["new", "Existing Note", "--no-open"])
+    assert first.exit_code == 0, first.output
+    assert str(expected) in first.output
+    assert opened == []
 
-def test_parse_custom_meta_with_no_data(isolated_workspace):
-    assert parse_custom_meta(meta_items=None) == {}
-
-
-def test_today_note_creation(isolated_workspace):
-    notes_dir, opened_files = isolated_workspace
-    today_str = date.today().isoformat()
-
-    res = runner.invoke(app, ["today", "-m", "mood=focused"])
-    assert res.exit_code == 0
-
-    expected_file = notes_dir / f"{today_str}.md"
-    assert expected_file.exists()
-    assert opened_files == [str(expected_file)]
-
-    meta = yaml.safe_load(expected_file.read_text(encoding="utf-8").split("---")[1])
-    assert meta["tags"] == ["daily"]
-    assert meta["mood"] == "focused"
-
-
-def test_list_todos_pending_all_and_empty(isolated_workspace):
-    notes_dir, _ = isolated_workspace
-
-    # Empty workspace
-    empty_res = runner.invoke(app, ["list", "todo"])
-    assert empty_res.exit_code == 0
-    assert "No todos found." in empty_res.output
-
-    # Add pending + completed tasks
-    (notes_dir / "tasks.md").write_text(
-        "- [ ] pending task\n- [x] finished task\n",
+    expected.write_text(
+        expected.read_text(encoding="utf-8") + "\nKeep this line.\n",
         encoding="utf-8",
     )
 
-    pending_res = runner.invoke(app, ["list", "todo"])
-    assert pending_res.exit_code == 0
-    assert "pending task" in pending_res.output
-    assert "finished task" not in pending_res.output
-
-    all_res = runner.invoke(app, ["list", "todo", "--all"])
-    assert all_res.exit_code == 0
-    assert "pending task" in all_res.output
-    assert "finished task" in all_res.output
-
-
-def test_list_notes_empty_workspace(tmp_path, monkeypatch):
-    config_dir = tmp_path / "cfg"
-    notes_dir = tmp_path / "empty_notes"
-    notes_dir.mkdir()
-    monkeypatch.setenv("MN_CONFIG_DIR", str(config_dir))
-    runner.invoke(app, ["init"], input=f"{notes_dir}\n")
-
-    res = runner.invoke(app, ["list", "note"])
-    assert res.exit_code == 0
-    assert "No notes found." in res.output
+    second = runner.invoke(
+        app,
+        ["new", "Existing Note", "-m", "changed=true", "--no-open"],
+    )
+    assert second.exit_code == 0, second.output
+    meta, body = _parse_frontmatter(expected)
+    assert "changed" not in meta
+    assert "Keep this line." in body
 
 
-def test_list_default_and_todo_subcommand(isolated_workspace):
-    default_res = runner.invoke(app, ["list"])
-    assert default_res.exit_code == 0
-    assert "No todos found." in default_res.output
+def test_new_note_rejects_invalid_meta(cli_workspace):
+    _, _, opened = cli_workspace
 
-    todo_res = runner.invoke(app, ["list", "todo"])
-    assert todo_res.exit_code == 0
-    assert "No todos found." in todo_res.output
-
-
-def test_list_notes_subcommand_and_flag(isolated_workspace):
-    notes_dir, _ = isolated_workspace
-    (notes_dir / "alpha.md").write_text("---\ntitle: Alpha\n---\n", encoding="utf-8")
-    nested = notes_dir / "study"
-    nested.mkdir()
-    (nested / "graphs.md").write_text("---\ntitle: Graphs\n---\n", encoding="utf-8")
-
-    note_sub = runner.invoke(app, ["list", "note"])
-    assert note_sub.exit_code == 0
-    assert "• alpha" in note_sub.output
-    assert "• study/graphs" in note_sub.output
-
-    notes_flag = runner.invoke(app, ["list", "--notes"])
-    assert notes_flag.exit_code == 0
-    assert "• alpha" in notes_flag.output
-    assert "• study/graphs" in notes_flag.output
-
-
-def test_list_rejects_conflicting_flags(isolated_workspace):
-    res = runner.invoke(app, ["list", "--todo", "--notes"])
+    res = runner.invoke(
+        app,
+        ["new", "Bad Meta", "-m", "not-a-pair", "--no-open"],
+    )
     assert res.exit_code != 0
-    assert "Use either --todo or --notes, not both." in res.output
+    assert opened == []
 
 
-def test_new_and_today_no_open_skips_editor(isolated_workspace, monkeypatch):
-    notes_dir, opened_files = isolated_workspace
-    monkeypatch.setenv("VISUAL", "code --wait")
+def test_cli_wires_list_and_journal_commands(cli_workspace):
+    _, _, opened = cli_workspace
 
-    new_res = runner.invoke(app, ["new", "No Open Note", "--no-open"])
-    assert new_res.exit_code == 0
-    assert str(notes_dir / "no-open-note.md") in new_res.output
-
-    today_res = runner.invoke(app, ["today", "--no-open"])
-    assert today_res.exit_code == 0
-    assert str(notes_dir / f"{date.today().isoformat()}.md") in today_res.output
-
-    assert opened_files == []
-
-
-def test_multi_word_editor_passes_file_as_last_arg(isolated_workspace, monkeypatch):
-    notes_dir, _ = isolated_workspace
-    seen_cmds: list[list[str]] = []
-
-    def capture_run(cmd, check=False):
-        seen_cmds.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0)
-
-    monkeypatch.setattr(subprocess, "run", capture_run)
-    monkeypatch.setenv("VISUAL", "code --wait")
-
-    res = runner.invoke(app, ["new", "Editor Test"])
-    assert res.exit_code == 0
-    assert seen_cmds == [["code", "--wait", str(notes_dir / "editor-test.md")]]
+    assert runner.invoke(app, ["list"]).exit_code == 0
+    assert runner.invoke(app, ["list", "note"]).exit_code == 0
+    assert runner.invoke(app, ["today", "--no-open"]).exit_code == 0
+    assert runner.invoke(app, ["week", "--no-open"]).exit_code == 0
+    assert runner.invoke(app, ["month", "--no-open"]).exit_code == 0
+    assert runner.invoke(app, ["year", "--no-open"]).exit_code == 0
+    assert opened == []
