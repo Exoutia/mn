@@ -7,6 +7,11 @@ default: check
 dev *args:
     MN_CONFIG_DIR=./.dev_config uv run mn {{args}}
 
+nvim *args:
+    #!/usr/bin/env bash
+    source ./.venv/bin/activate
+    exec {{env('EDITOR', 'nvim')}} {{args}}
+
 # Run Ruff linter and formatter check
 lint:
     uv run ruff check .
