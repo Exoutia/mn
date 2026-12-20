@@ -12,6 +12,7 @@ from mn.config import (
     run_first_time_setup,
 )
 from mn.frontmatter import NoteFrontmatter
+from mn.todos import extract_todos
 
 app = typer.Typer(
     help="mn - Personal Markdown note-taking CLI",
@@ -200,13 +201,27 @@ def list_default(
     if notes:
         list_notes(ctx)
     else:
-        list_todos()
+        list_todos(ctx)
 
 
 @list_app.command("todo")
-def list_todos() -> None:
-    """Show all todos."""
-    typer.echo("Listing all todos...")
+def list_todos(
+    ctx: typer.Context,
+    all_items: Annotated[
+        bool,
+        typer.Option("--all", "-a", help="Include completed todos."),
+    ] = False,
+) -> None:
+    """Show todos across your notes workspace."""
+    config: AppConfig = ctx.obj
+    todos = extract_todos(config.notes_dir, include_done=all_items)
+    if not todos:
+        typer.echo("No todos found.")
+        return
+
+    for item in todos:
+        marker = "x" if item.done else " "
+        typer.echo(f"[{marker}] {item.path}:{item.line_no} — {item.text}")
 
 
 @list_app.command(name="note")
@@ -223,6 +238,3 @@ def list_notes(ctx: typer.Context) -> None:
 
 
 app.add_typer(list_app, name="list")
-
-if __name__ == "__main__":
-    app()

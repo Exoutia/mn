@@ -123,14 +123,51 @@ def test_today_note_creation(isolated_workspace):
     assert meta["mood"] == "focused"
 
 
+def test_list_todos_pending_all_and_empty(isolated_workspace):
+    notes_dir, _ = isolated_workspace
+
+    # Empty workspace
+    empty_res = runner.invoke(app, ["list", "todo"])
+    assert empty_res.exit_code == 0
+    assert "No todos found." in empty_res.output
+
+    # Add pending + completed tasks
+    (notes_dir / "tasks.md").write_text(
+        "- [ ] pending task\n- [x] finished task\n",
+        encoding="utf-8",
+    )
+
+    pending_res = runner.invoke(app, ["list", "todo"])
+    assert pending_res.exit_code == 0
+    assert "pending task" in pending_res.output
+    assert "finished task" not in pending_res.output
+
+    all_res = runner.invoke(app, ["list", "todo", "--all"])
+    assert all_res.exit_code == 0
+    assert "pending task" in all_res.output
+    assert "finished task" in all_res.output
+
+
+def test_list_notes_empty_workspace(tmp_path, monkeypatch):
+    config_dir = tmp_path / "cfg"
+    notes_dir = tmp_path / "empty_notes"
+    notes_dir.mkdir()
+    monkeypatch.setenv("MN_CONFIG_DIR", str(config_dir))
+    runner.invoke(app, ["init"], input=f"{notes_dir}\n")
+
+    res = runner.invoke(app, ["list", "note"])
+    assert res.exit_code == 0
+    assert "No notes found." in res.output
+
+
 def test_list_default_and_todo_subcommand(isolated_workspace):
     default_res = runner.invoke(app, ["list"])
     assert default_res.exit_code == 0
-    assert "Listing all todos..." in default_res.output
+    assert "No todos found." in default_res.output
 
     todo_res = runner.invoke(app, ["list", "todo"])
     assert todo_res.exit_code == 0
-    assert "Listing all todos..." in todo_res.output
+    assert "No todos found." in todo_res.output
 
 
 def test_list_notes_subcommand_and_flag(isolated_workspace):
