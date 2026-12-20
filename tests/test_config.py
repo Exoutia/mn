@@ -22,4 +22,4 @@ def test_first_time_setup_and_list(tmp_path, monkeypatch):
     second_run = runner.invoke(app, ["list"])
     assert second_run.exit_code == 0
     assert "Setup complete!" not in second_run.output
-    assert "No notes found." in second_run.output
+    assert "Listing all todos..." in second_run.output

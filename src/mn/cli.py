@@ -40,6 +40,13 @@ def parse_custom_meta(meta_items: list[str] | None) -> dict[str, str]:
     return parsed
 
 
+def _open_or_print(note_file, no_open: bool) -> None:
+    if no_open:
+        typer.echo(str(note_file))
+        return
+    subprocess.run([*get_editor_cmd(), str(note_file)], check=False)
+
+
 @app.callback()
 def startup(
     ctx: typer.Context,
@@ -95,10 +102,14 @@ def new(
         str,
         typer.Option("--status", "-s", help="Initial note status"),
     ] = "draft",
+    no_open: Annotated[
+        bool,
+        typer.Option("--no-open", help="Create the note without opening your editor."),
+    ] = False,
 ) -> None:
     """Create and open a new Markdown note in your editor."""
     config: AppConfig = ctx.obj
-    slug = title.lower().strip().replace(" ", "-")
+    slug = "-".join(title.lower().strip().split())
     note_file = config.notes_dir / f"{slug}.md"
 
     if not note_file.exists():
@@ -113,7 +124,7 @@ def new(
         )
         note_file.write_text(frontmatter.render_note(), encoding="utf-8")
 
-    subprocess.run([*get_editor_cmd(), str(note_file)], check=False)
+    _open_or_print(note_file, no_open)
 
 
 @app.command()
@@ -136,38 +147,82 @@ def today(
         list[str] | None,
         typer.Option("--meta", "-m", help="Custom metadata as key=value (repeatable)"),
     ] = None,
+    no_open: Annotated[
+        bool,
+        typer.Option("--no-open", help="Create the note without opening your editor."),
+    ] = False,
 ) -> None:
     """Create or open today's daily note (YYYY-MM-DD.md) in your editor."""
     config: AppConfig = ctx.obj
-    today = date.today()
-    title = today.isoformat()
+    current_date = date.today()
+    title = current_date.isoformat()
     note_file = config.notes_dir / f"{title}.md"
 
-    if alias is None:
-        alias = []
-    alias.append(today.strftime("%d %b, %Y"))
+    aliases = list(alias or [])
+    aliases.append(current_date.strftime("%d %b, %Y"))
 
     if not note_file.exists():
         extra_fields = parse_custom_meta(meta)
         frontmatter = NoteFrontmatter(
-            title=f"{title}",
+            title=title,
             tags=["daily"],
             links=link or [],
-            alias=alias,
+            status="active",
+            alias=aliases,
             **extra_fields,
         )
         note_file.write_text(frontmatter.render_note(), encoding="utf-8")
 
-    subprocess.run([*get_editor_cmd(), str(note_file)], check=False)
+    _open_or_print(note_file, no_open)
 
 
-@app.command(name="list")
+list_app = typer.Typer(
+    help="List items; by default shows pending todos.",
+    no_args_is_help=False,
+)
+
+
+@list_app.callback(invoke_without_command=True)
+def list_default(
+    ctx: typer.Context,
+    todo: Annotated[bool, typer.Option("--todo", "-t", help="Show all todos.")] = False,
+    notes: Annotated[
+        bool, typer.Option("--notes", "-n", help="Show all markdown notes.")
+    ] = False,
+) -> None:
+    """List items using flags or default to todos when no subcommand is given."""
+    if ctx.invoked_subcommand is not None:
+        return
+
+    if todo and notes:
+        raise typer.BadParameter("Use either --todo or --notes, not both.")
+
+    if notes:
+        list_notes(ctx)
+    else:
+        list_todos()
+
+
+@list_app.command("todo")
+def list_todos() -> None:
+    """Show all todos."""
+    typer.echo("Listing all todos...")
+
+
+@list_app.command(name="note")
 def list_notes(ctx: typer.Context) -> None:
     """List all Markdown notes in your workspace."""
     config: AppConfig = ctx.obj
-    files = sorted(config.notes_dir.glob("*.md"))
+    files = sorted(config.notes_dir.rglob("*.md"))
     if not files:
         typer.echo("No notes found.")
         return
     for f in files:
-        typer.echo(f"• {f.stem}")
+        rel = f.relative_to(config.notes_dir).with_suffix("")
+        typer.echo(f"• {rel}")
+
+
+app.add_typer(list_app, name="list")
+
+if __name__ == "__main__":
+    app()
