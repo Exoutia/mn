@@ -1,4 +1,6 @@
 import re
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -8,11 +10,43 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from mn.frontmatter import NoteFrontmatter
 
+_TOKEN_RE = re.compile(r"\{\{\s*([a-zA-Z0-9_]+)\s*\}\}")
+
 BUILTIN_PERIODIC_TEMPLATES: dict[str, str] = {
     "default-daily-note-template.md": "## {{time}}\n\n## Notes\n\n",
     "default-weekly-note-template.md": "## Goals\n\n- [ ]\n\n## Review\n\n",
     "default-monthly-note-template.md": "## Highlights\n\n## Notes\n\n",
     "default-yearly-note-template.md": "## Themes\n\n## Notes\n\n",
+}
+
+
+@dataclass(frozen=True)
+class RenderContext:
+    frontmatter: NoteFrontmatter
+    now: datetime
+    note_rel_path: Path
+
+
+TokenHandler = Callable[[RenderContext], str]
+
+TOKEN_REGISTRY: dict[str, TokenHandler] = {
+    "title": lambda ctx: ctx.frontmatter.title,
+    "status": lambda ctx: ctx.frontmatter.status,
+    "created": lambda ctx: ctx.frontmatter.created,
+    "updated": lambda ctx: ctx.frontmatter.updated,
+    "tags": lambda ctx: ", ".join(ctx.frontmatter.tags),
+    "aliases": lambda ctx: ", ".join(ctx.frontmatter.alias or []),
+    "links": lambda ctx: ", ".join(ctx.frontmatter.links),
+    "date": lambda ctx: ctx.now.strftime("%Y-%m-%d"),
+    "time": lambda ctx: ctx.now.strftime("%H:%M"),
+    "curr_time": lambda ctx: ctx.now.strftime("%H:%M"),
+    "time_12h": lambda ctx: ctx.now.strftime("%I:%M %p"),
+    "path": lambda ctx: ctx.note_rel_path.as_posix(),
+    "folder": lambda ctx: (
+        ""
+        if ctx.note_rel_path.parent == Path(".")
+        else ctx.note_rel_path.parent.as_posix()
+    ),
 }
 
 
@@ -89,16 +123,6 @@ class TemplatePathResolver(BaseModel):
         return BUILTIN_PERIODIC_TEMPLATES.get(default_name, "## Notes\n\n")
 
 
-_TOKEN_RE = re.compile(r"\{\{\s*([a-zA-Z0-9_]+)\s*\}\}")
-
-BUILTIN_PERIODIC_TEMPLATES: dict[str, str] = {
-    "default-daily-note-template.md": "## curr_time\n\n{{time}}\n\n## Notes\n\n",
-    "default-weekly-note-template.md": "## Goals\n\n- [ ]\n\n## Review\n\n",
-    "default-monthly-note-template.md": "## Highlights\n\n## Notes\n\n",
-    "default-yearly-note-template.md": "## Themes\n\n## Notes\n\n",
-}
-
-
 def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     """Splits an optional leading YAML frontmatter block from markdown body."""
     lines = text.splitlines()
@@ -166,34 +190,36 @@ def merge_frontmatter(
     return NoteFrontmatter.model_validate(merged_data)
 
 
+def render_body_tokens(
+    body_template: str,
+    ctx: RenderContext,
+    registry: dict[str, TokenHandler] = TOKEN_REGISTRY,
+) -> str:
+    def _replace(match: re.Match[str]) -> str:
+        key = match.group(1)
+        handler = registry.get(key)
+        if handler is None:
+            return match.group(0)  # leave unknown/Obsidian tokens alone
+        return handler(ctx)
+
+    return _TOKEN_RE.sub(_replace, body_template)
+
+
 def render_note_from_template(
     template_text: str,
     frontmatter: NoteFrontmatter,
     *,
     now: datetime,
     note_rel_path: Path,
+    registry: dict[str, TokenHandler] = TOKEN_REGISTRY,
 ) -> str:
     template_meta, body_template = split_frontmatter(template_text)
     merged_fm = merge_frontmatter(frontmatter, template_meta)
 
-    context = {
-        "title": merged_fm.title,
-        "status": merged_fm.status,
-        "created": merged_fm.created,
-        "updated": merged_fm.updated,
-        "tags": ", ".join(merged_fm.tags),
-        "aliases": ", ".join(merged_fm.alias or []),
-        "links": ", ".join(merged_fm.links),
-        "date": now.strftime("%Y-%m-%d"),
-        "time": now.strftime("%H:%M"),
-        "curr_time": now.strftime("%H:%M"),
-        "path": note_rel_path.as_posix(),
-        "folder": ""
-        if note_rel_path.parent == Path(".")
-        else note_rel_path.parent.as_posix(),
-    }
-    body = _TOKEN_RE.sub(
-        lambda m: context.get(m.group(1), m.group(0)),
-        body_template,
+    ctx = RenderContext(
+        frontmatter=merged_fm,
+        now=now,
+        note_rel_path=note_rel_path,
     )
+    body = render_body_tokens(body_template, ctx, registry=registry)
     return merged_fm.render_note(body)

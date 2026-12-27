@@ -113,6 +113,7 @@ def test_write_todays_note_creates_and_preserves(tmp_path: Path, patched_editor)
         config,
         link=["https://example.com"],
         alias=["log"],
+        tag=["testing"],
         meta=["mood=focused"],
         no_open=False,
     )
@@ -122,7 +123,7 @@ def test_write_todays_note_creates_and_preserves(tmp_path: Path, patched_editor)
 
     meta, _ = _parse_frontmatter(expected)
     assert meta["title"] == today.isoformat()
-    assert meta["tags"] == ["daily"]
+    assert sorted(meta["tags"]) == sorted(["daily", "testing"])
     assert meta["status"] == "active"
     assert meta["links"] == ["https://example.com"]
     assert meta["mood"] == "focused"
@@ -152,6 +153,7 @@ def test_write_weekly_note_creates_and_deduplicates_aliases(
         config,
         alias=["sprint", default_alias],
         meta=["focus=core"],
+        tag=["testing"],
         no_open=True,
     )
     assert created == expected
@@ -160,7 +162,7 @@ def test_write_weekly_note_creates_and_deduplicates_aliases(
 
     meta, _ = _parse_frontmatter(expected)
     assert meta["title"] == f"{iso_year}-W{iso_week:02d}"
-    assert meta["tags"] == ["weekly"]
+    assert sorted(meta["tags"]) == sorted(["weekly", "testing"])
     assert meta["focus"] == "core"
     assert meta["alias"].count(default_alias) == 1
     assert "sprint" in meta["alias"]
@@ -227,3 +229,59 @@ def test_cli_journal_commands_today_week_month_year(cli_workspace):
         assert str(expected_path) in res.output
 
     assert opened == []
+
+
+def test_write_todays_note_renders_template_tokens_and_frontmatter(
+    tmp_path: Path, patched_editor
+):
+    config = _make_config(tmp_path)
+    user_templates = config.notes_dir / ".templates"
+    user_templates.mkdir(parents=True, exist_ok=True)
+    tpl_file = user_templates / config.daily_note_template_name
+    tpl_file.write_text(
+        "---\ntags:\n  - log\n---\n# {{title}}\nFolder: {{folder}}\nPath: {{path}}\n",
+        encoding="utf-8",
+    )
+
+    today = date.today()
+    created = write_todays_note(config, tag=["focus"], no_open=True)
+
+    meta, body = _parse_frontmatter(created)
+    assert meta["title"] == today.isoformat()
+    assert sorted(meta["tags"]) == sorted(["daily", "focus", "log"])
+    assert f"# {today.isoformat()}" in body
+    assert f"Folder: journal/daily/{today.year}/{today.month}" in body
+    assert (
+        f"Path: journal/daily/{today.year}/{today.month}/{today.isoformat()}.md" in body
+    )
+
+
+def test_write_todays_note_template_path_override(tmp_path: Path, patched_editor):
+    config = _make_config(tmp_path)
+    override_tpl = tmp_path / "standup.md"
+    override_tpl.write_text("## Standup {{date}}\n\n- Done\n", encoding="utf-8")
+
+    today = date.today()
+    created = write_todays_note(config, template_path=override_tpl, no_open=True)
+
+    _, body = _parse_frontmatter(created)
+    assert f"## Standup {today.isoformat()}" in body
+    assert "- Done" in body
+
+
+def test_cli_today_accepts_tag_flags(cli_workspace):
+    config, _ = cli_workspace
+    today = date.today()
+    expected = (
+        config.daily_notes
+        / str(today.year)
+        / str(today.month)
+        / f"{today.isoformat()}.md"
+    )
+
+    res = runner.invoke(app, ["today", "-t", "work", "--tag", "standup", "--no-open"])
+    assert res.exit_code == 0, res.output
+    assert expected.exists()
+
+    meta, _ = _parse_frontmatter(expected)
+    assert sorted(meta["tags"]) == sorted(["daily", "work", "standup"])
