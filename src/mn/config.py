@@ -65,7 +65,7 @@ def run_first_time_setup() -> AppConfig:
         "Where do you want to store your notes?", default=str(default_notes)
     )
     notes_path = Path(raw_path).expanduser().resolve()
-    default_jouranl_dir_name = "jounral"
+    default_jouranl_dir_name = "journal"
     journal_dir_name = typer.prompt(
         "what folder should be used for journal folder?",
         default=str(default_jouranl_dir_name),
