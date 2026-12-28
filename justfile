@@ -32,6 +32,15 @@ test:
 cov:
     uv run pytest --cov=mn --cov-report=term-missing --cov-fail-under=90
 
+
+del_dev_config:
+  rm -rf ./.dev_config
+
+del_dev_journal:
+  rm -rf ./Notes/journal
+
+del_dev_env: del_dev_config del_dev_journal
+
 # Run tests, generate interactive HTML/CSS coverage report, and open in browser
 cov-html:
     uv run pytest --cov=mn --cov-report=term-missing --cov-report=html --cov-fail-under=90
