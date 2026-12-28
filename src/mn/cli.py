@@ -6,7 +6,12 @@ from typing import Annotated
 import typer
 
 import mn
-from mn.config import AppConfig, get_or_init_config, run_first_time_setup
+from mn.config import (
+    AppConfig,
+    get_config_file,
+    get_or_init_config,
+    run_first_time_setup,
+)
 from mn.frontmatter import NoteFrontmatter
 from mn.journal import (
     create_or_open_monthly_note,
@@ -128,6 +133,12 @@ def new_note(
         note_file.write_text(content, encoding="utf-8")
 
     open_or_print(note_file, no_open)
+
+
+@app.command("config")
+def open_config(no_open: NoOpenOption = False) -> None:
+    """Open the mn config.toml file in your editor, or print its path."""
+    open_or_print(get_config_file(), no_open)
 
 
 def new_template(
