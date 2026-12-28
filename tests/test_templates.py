@@ -9,7 +9,9 @@ from mn.templates import (
     BUILTIN_PERIODIC_TEMPLATES,
     RenderContext,
     TemplatePathResolver,
+    create_user_template,
     merge_frontmatter,
+    parse_template_arg,
     render_body_tokens,
     render_note_from_template,
     seed_periodic_templates,
@@ -184,3 +186,65 @@ def test_split_frontmatter_handles_unclosed_fence_and_empty_yaml() -> None:
 def test_merge_frontmatter_empty_template_meta_returns_original() -> None:
     fm = _make_frontmatter()
     assert merge_frontmatter(fm, {}) is fm
+
+
+def test_parse_template_arg_distinguishes_names_and_paths(tmp_path: Path) -> None:
+    assert parse_template_arg(None) == (None, None)
+    assert parse_template_arg("project") == (None, "project")
+    assert parse_template_arg("project.md") == (Path("project.md"), None)
+    assert parse_template_arg("./templates/project.md") == (
+        Path("./templates/project.md"),
+        None,
+    )
+    assert parse_template_arg("subdir/project") == (Path("subdir/project"), None)
+
+    existing = tmp_path / "standalone_tpl"
+    existing.write_text("# Spec\n", encoding="utf-8")
+    assert parse_template_arg(str(existing)) == (existing, None)
+
+
+def test_create_user_template_creates_and_protects_overwrite(tmp_path: Path) -> None:
+    tpl_dir = tmp_path / "templates"
+
+    created = create_user_template(tpl_dir, "project")
+    assert created == tpl_dir / "project.md"
+    assert created.is_file()
+    assert "{{title}}" in created.read_text(encoding="utf-8")
+
+    with pytest.raises(FileExistsError):
+        create_user_template(tpl_dir, "project")
+
+    overwritten = create_user_template(
+        tpl_dir,
+        "project.md",
+        content="# Custom Project\n",
+        overwrite=True,
+    )
+    assert overwritten == tpl_dir / "project.md"
+    assert overwritten.read_text(encoding="utf-8") == "# Custom Project\n"
+
+
+def test_resolver_named_template_precedence_and_missing_error(tmp_path: Path) -> None:
+    user_dir = tmp_path / "user"
+    default_dir = tmp_path / "default"
+    user_dir.mkdir()
+    default_dir.mkdir()
+
+    (default_dir / "project.md").write_text("default project", encoding="utf-8")
+    resolver = TemplatePathResolver(
+        user_templates=user_dir, default_templates=default_dir
+    )
+
+    assert (
+        resolver.resolve_path("note", template_name="project")
+        == default_dir / "project.md"
+    )
+    assert resolver.load_text("note", template_name="project") == "default project"
+
+    user_project = user_dir / "project.md"
+    user_project.write_text("user project", encoding="utf-8")
+    assert resolver.resolve_path("note", template_name="project") == user_project
+    assert resolver.load_text("note", template_name="project") == "user project"
+
+    with pytest.raises(FileNotFoundError, match="missing-tpl"):
+        resolver.resolve_path("note", template_name="missing-tpl")

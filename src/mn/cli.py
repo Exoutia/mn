@@ -1,4 +1,6 @@
 import re
+from datetime import datetime
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -14,6 +16,12 @@ from mn.journal import (
     open_or_print,
 )
 from mn.lists import list_app
+from mn.templates import (
+    TemplatePathResolver,
+    create_user_template,
+    parse_template_arg,
+    render_note_from_template,
+)
 from mn.typer_options import (
     AliasOption,
     LinkOption,
@@ -21,6 +29,7 @@ from mn.typer_options import (
     NoOpenOption,
     StatusOption,
     TagOption,
+    TemplateOption,
     parse_custom_meta,
 )
 
@@ -76,6 +85,7 @@ def new_note(
     aliases: AliasOption = None,
     meta: MetaOption = None,
     status: StatusOption = "active",
+    template: TemplateOption = None,
     no_open: NoOpenOption = False,
 ) -> None:
     """Create a new Markdown note with YAML frontmatter."""
@@ -92,9 +102,50 @@ def new_note(
             alias=aliases or [],
             **extra_fields,
         )
-        note_file.write_text(frontmatter.render_note(), encoding="utf-8")
+
+        if template:
+            resolver = TemplatePathResolver.from_config(config)
+            override_path, template_name = parse_template_arg(template)
+            try:
+                template_text = resolver.load_text(
+                    "note",
+                    override_path=override_path,
+                    template_name=template_name,
+                )
+            except FileNotFoundError as exc:
+                typer.echo(f"Error: {exc}", err=True)
+                raise typer.Exit(code=1) from exc
+
+            content = render_note_from_template(
+                template_text,
+                frontmatter,
+                now=datetime.now(),
+                note_rel_path=Path(note_file.name),
+            )
+        else:
+            content = frontmatter.render_note()
+
+        note_file.write_text(content, encoding="utf-8")
 
     open_or_print(note_file, no_open)
+
+
+def new_template(
+    ctx: typer.Context,
+    name: Annotated[str, typer.Argument(help="Template name, e.g. 'project'.")],
+    force: Annotated[
+        bool, typer.Option("--force", "-f", help="Overwrite if exists.")
+    ] = False,
+) -> None:
+    """Create a personal note template."""
+    config: AppConfig = ctx.obj
+    resolver = TemplatePathResolver.from_config(config)
+    try:
+        target = create_user_template(resolver.user_templates, name, overwrite=force)
+    except FileExistsError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Created template: {target}")
 
 
 app.command("today")(create_or_open_todays_note)

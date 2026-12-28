@@ -14,7 +14,9 @@ list_app = typer.Typer(
 @list_app.callback(invoke_without_command=True)
 def list_default(
     ctx: typer.Context,
-    todo: Annotated[bool, typer.Option("--todo", "-t", help="Show all todos.")] = False,
+    todo: Annotated[
+        bool, typer.Option("--todo", "--tag", help="Show all todos.")
+    ] = False,
     notes: Annotated[
         bool, typer.Option("--notes", "-n", help="Show all markdown notes.")
     ] = False,

@@ -279,7 +279,9 @@ def test_cli_today_accepts_tag_flags(cli_workspace):
         / f"{today.isoformat()}.md"
     )
 
-    res = runner.invoke(app, ["today", "-t", "work", "--tag", "standup", "--no-open"])
+    res = runner.invoke(
+        app, ["today", "--tag", "work", "--tag", "standup", "--no-open"]
+    )
     assert res.exit_code == 0, res.output
     assert expected.exists()
 

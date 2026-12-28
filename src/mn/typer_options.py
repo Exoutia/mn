@@ -9,6 +9,15 @@ LinkOption = Annotated[
     ),
 ]
 
+TemplateOption = Annotated[
+    str | None,
+    typer.Option(
+        "--template",
+        "-t",
+        help="Personal template name (e.g. 'project') or path to a .md file.",
+    ),
+]
+
 AliasOption = Annotated[
     list[str] | None,
     typer.Option(
@@ -24,7 +33,7 @@ MetaOption = Annotated[
 
 TagOption = Annotated[
     list[str] | None,
-    typer.Option("--tag", "-t", help="Add tags (repeatable)"),
+    typer.Option("--tag", help="Add tags (repeatable)"),
 ]
 
 StatusOption = Annotated[

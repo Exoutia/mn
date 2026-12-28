@@ -96,6 +96,35 @@ def test_init_creates_config_and_workspace(tmp_path: Path, monkeypatch):
     assert (notes_dir / ".templates").exists()
 
 
+def test_new_note_with_personal_template_name_and_file(
+    cli_workspace, tmp_path: Path
+) -> None:
+    notes_dir, _, _ = cli_workspace
+    tpl_dir = notes_dir / ".templates"
+    tpl_dir.mkdir(parents=True, exist_ok=True)
+    (tpl_dir / "project.md").write_text(
+        "---\ntags:\n  - roadmap\n---\n## Scope\n", encoding="utf-8"
+    )
+
+    res = runner.invoke(
+        app,
+        ["new", "Project Beta", "--template", "project", "--no-open"],
+    )
+    assert res.exit_code == 0, res.output
+    beta = (notes_dir / "project-beta.md").read_text(encoding="utf-8")
+    assert "roadmap" in beta
+    assert "## Scope" in beta
+
+    custom_file = tmp_path / "spec.md"
+    custom_file.write_text("## Requirements\n", encoding="utf-8")
+    res2 = runner.invoke(
+        app,
+        ["new", "Spec Doc", "--template", str(custom_file), "--no-open"],
+    )
+    assert res2.exit_code == 0, res2.output
+    assert "## Requirements" in (notes_dir / "spec-doc.md").read_text(encoding="utf-8")
+
+
 def test_new_note_creates_frontmatter_and_opens_editor(cli_workspace):
     notes_dir, _, opened = cli_workspace
     expected = notes_dir / "project-alpha-notes.md"
@@ -105,9 +134,9 @@ def test_new_note_creates_frontmatter_and_opens_editor(cli_workspace):
         [
             "new",
             "Project Alpha Notes!",
-            "-t",
+            "--tag",
             "work",
-            "-t",
+            "--tag",
             "planning",
             "-l",
             "[[Roadmap]]",
