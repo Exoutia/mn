@@ -3,7 +3,7 @@ from typing import Annotated
 import typer
 
 from mn.config import AppConfig
-from mn.todos import extract_todos
+from mn.todos_app_command import extract_todos
 
 list_app = typer.Typer(
     help="List items; by default shows pending todos.",
@@ -14,9 +14,7 @@ list_app = typer.Typer(
 @list_app.callback(invoke_without_command=True)
 def list_default(
     ctx: typer.Context,
-    todo: Annotated[
-        bool, typer.Option("--todo", "--tag", help="Show all todos.")
-    ] = False,
+    todo: Annotated[bool, typer.Option("--todo", "-t", help="Show all todos.")] = False,
     notes: Annotated[
         bool, typer.Option("--notes", "-n", help="Show all markdown notes.")
     ] = False,

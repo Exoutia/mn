@@ -9,7 +9,8 @@ import yaml
 from typer.testing import CliRunner
 
 import mn
-from mn.cli import _slugify, app
+from mn.cli import app
+from mn.file_utils import _slugify
 
 runner = CliRunner()
 
@@ -108,7 +109,7 @@ def test_new_note_with_personal_template_name_and_file(
 
     res = runner.invoke(
         app,
-        ["new", "Project Beta", "--template", "project", "--no-open"],
+        ["new", "note", "Project Beta", "--template", "project", "--no-open"],
     )
     assert res.exit_code == 0, res.output
     beta = (notes_dir / "project-beta.md").read_text(encoding="utf-8")
@@ -119,7 +120,7 @@ def test_new_note_with_personal_template_name_and_file(
     custom_file.write_text("## Requirements\n", encoding="utf-8")
     res2 = runner.invoke(
         app,
-        ["new", "Spec Doc", "--template", str(custom_file), "--no-open"],
+        ["new", "note", "Spec Doc", "--template", str(custom_file), "--no-open"],
     )
     assert res2.exit_code == 0, res2.output
     assert "## Requirements" in (notes_dir / "spec-doc.md").read_text(encoding="utf-8")
@@ -133,6 +134,7 @@ def test_new_note_creates_frontmatter_and_opens_editor(cli_workspace):
         app,
         [
             "new",
+            "note",
             "Project Alpha Notes!",
             "--tag",
             "work",
@@ -167,7 +169,7 @@ def test_new_note_no_open_and_preserves_existing_file(cli_workspace):
     notes_dir, _, opened = cli_workspace
     expected = notes_dir / "existing-note.md"
 
-    first = runner.invoke(app, ["new", "Existing Note", "--no-open"])
+    first = runner.invoke(app, ["new", "note", "Existing Note", "--no-open"])
     assert first.exit_code == 0, first.output
     assert str(expected) in first.output
     assert opened == []
@@ -179,7 +181,7 @@ def test_new_note_no_open_and_preserves_existing_file(cli_workspace):
 
     second = runner.invoke(
         app,
-        ["new", "Existing Note", "-m", "changed=true", "--no-open"],
+        ["new", "note", "Existing Note", "-m", "changed=true", "--no-open"],
     )
     assert second.exit_code == 0, second.output
     meta, body = _parse_frontmatter(expected)

@@ -10,7 +10,6 @@ def current_timestamp() -> str:
 
 
 class NoteFrontmatter(BaseModel):
-    # Allows passing any custom/arbitrary metadata fields dynamically
     model_config = ConfigDict(extra="allow")
 
     title: str

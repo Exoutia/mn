@@ -6,10 +6,10 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from mn import journal
+from mn import journal_command as journal
 from mn.cli import app
 from mn.config import AppConfig
-from mn.journal import (
+from mn.journal_command import (
     open_or_print,
     write_monthly_note,
     write_todays_note,

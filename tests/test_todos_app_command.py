@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from mn.todos import Todo, extract_todos
+from mn.todos_app_command import Todo, extract_todos
 
 
 def test_todo_model_is_frozen_and_validates_fields():
