@@ -1,0 +1,42 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "uv: mn CLI (module)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "mn",
+      "args": ["new", "note", "Frieren", "--no-open"],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}/src",
+        "MN_LOG_LEVEL": "DEBUG"
+      },
+      "justMyCode": true
+    },
+    {
+      "name": "uv: mn CLI (entrypoint)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/.venv/bin/mn",
+      "args": ["today", "--no-open"],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "MN_CONFIG_DIR": "${workspaceFolder}/.tmp-debug-config"
+      },
+      "justMyCode": true
+    },
+    {
+      "name": "uv: pytest current file",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["${file}", "-vv"],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}/src"
+      },
+      "justMyCode": true
+    }
+  ]
+}

@@ -29,6 +29,10 @@ class NoteFrontmatter(BaseModel):
         )
         return f"---\n{yaml_body}---\n"
 
-    def render_note(self, body: str = "") -> str:
+    def render_note(self, body: str = "", add_title: bool = False) -> str:
         """Returns the complete Markdown file content (frontmatter + H1 + body)."""
-        return f"{self.to_yaml()}\n# {self.title}\n\n{body}"
+        """add_title: this option allows to add title from the frontmatter as # title of frontmatter. default it is set to false"""
+        if add_title:
+            return f"{self.to_yaml()}\n# {self.title}\n\n{body}"
+        else:
+            return f"{self.to_yaml()}\n{body}"

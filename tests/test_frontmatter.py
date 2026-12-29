@@ -55,9 +55,9 @@ def test_note_frontmatter_allows_extra_fields_and_serializes_yaml():
 def test_render_note_with_and_without_body():
     fm = NoteFrontmatter(title="Project Alpha", status="active")
 
-    empty_doc = fm.render_note()
+    empty_doc = fm.render_note(add_title=True)
     assert empty_doc.endswith("\n# Project Alpha\n\n")
 
-    with_body = fm.render_note("Initial thoughts.\n")
+    with_body = fm.render_note("Initial thoughts.\n", add_title=True)
     assert with_body.startswith("---\n")
     assert "\n# Project Alpha\n\nInitial thoughts.\n" in with_body

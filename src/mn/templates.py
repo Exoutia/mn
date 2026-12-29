@@ -214,7 +214,6 @@ def merge_frontmatter(
         return note_fm
 
     tpl = dict(template_meta)
-    # Never let a template hijack identity or timestamps of the new note
     for protected in ("title", "created", "updated"):
         tpl.pop(protected, None)
 
@@ -224,10 +223,15 @@ def merge_frontmatter(
     tpl_status = tpl.pop("status", None)
 
     note_data = note_fm.model_dump()
-    extra = {**note_data.get("extra", {}), **tpl}
+    # Preserve any existing extra/dynamic keys on note_fm, then apply template keys
+    existing_extra = note_data.pop("extra", None) or {}
+    if not isinstance(existing_extra, dict):
+        existing_extra = {}
 
     merged_data = {
+        **existing_extra,
         **note_data,
+        **tpl,
         "status": note_fm.status or tpl_status or "active",
         "tags": _merge_str_list(
             tpl_tags if isinstance(tpl_tags, list) else None,
@@ -241,7 +245,6 @@ def merge_frontmatter(
             tpl_alias if isinstance(tpl_alias, list) else None,
             note_fm.alias,
         ),
-        "extra": extra,
     }
     return NoteFrontmatter.model_validate(merged_data)
 

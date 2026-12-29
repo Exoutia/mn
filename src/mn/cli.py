@@ -72,4 +72,4 @@ app.command("year")(create_or_open_yearly_note)
 
 
 app.add_typer(list_app, name="list")
-app.add_typer(create_app, name="new")
+app.add_typer(create_app, name="create")
