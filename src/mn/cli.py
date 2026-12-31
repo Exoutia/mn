@@ -159,6 +159,11 @@ def new_template(
     typer.echo(f"Created template: {target}")
 
 
+@app.command("theme")
+def get_this_year_theme():
+    typer.echo("2027 Year Theme: Not Lying To Self")
+
+
 app.command("today")(create_or_open_todays_note)
 app.command("week")(create_or_open_weekly_note)
 app.command("month")(create_or_open_monthly_note)
